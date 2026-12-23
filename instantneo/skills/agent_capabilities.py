@@ -6,11 +6,14 @@ import importlib
 import importlib.util
 import inspect
 from dataclasses import dataclass, field
-from typing import Dict, List, Any, Union, Optional, Callable
+from typing import Dict, List, Any, Union, Optional, Callable, TYPE_CHECKING
 from pathlib import Path
 
 from .agent_skill import AgentSkill
 from .skill_md_parser import SkillMdParser
+
+if TYPE_CHECKING:
+    from instantneo.mcp.capabilities import MCPCapabilities
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +191,61 @@ class AgentCapabilities:
         if skills_from_folders:
             for folder_path in skills_from_folders:
                 self.load_skills.from_folder(folder_path)
+
+    # ═══════════════════════════════════════════════════════
+    # MCP
+    # ═══════════════════════════════════════════════════════
+
+    @staticmethod
+    def from_mcp(
+        url: Optional[str] = None,
+        *,
+        name: str,
+        command: Optional[List[str]] = None,
+        token: Optional[str] = None,
+        headers: Optional[Dict[str, str]] = None,
+        env: Optional[Dict[str, str]] = None,
+        cwd: Optional[str] = None,
+        tools: Optional[List[str]] = None,
+        description: Optional[str] = None,
+        timeout: float = 60,
+    ) -> "MCPCapabilities":
+        """
+        Crea una capability con las tools de un servidor MCP.
+
+        Se conecta en el momento, así que una URL, un token o un comando
+        incorrectos fallan aquí. El resultado se pasa en ``tools=`` como
+        cualquier otra capability.
+
+        Args:
+            url: Dirección de un servidor remoto (Streamable HTTP).
+            command: Ejecutable y argumentos de un servidor local, como lista.
+                Se usa en lugar de ``url``.
+            name: Nombre del servidor dentro del agente.
+            token: Token Bearer para un servidor remoto.
+            headers: Headers adicionales para un servidor remoto.
+            env: Variables de entorno para un servidor local. El proceso no
+                hereda las demás variables, salvo las básicas como PATH y HOME.
+            cwd: Carpeta de trabajo de un servidor local.
+            tools: Nombres de las tools a incluir. Por defecto, todas.
+            description: Descripción de la capability.
+            timeout: Segundos máximos de espera por respuesta.
+
+        Raises:
+            MCPError: No se pudo conectar (ver ``instantneo.mcp``).
+            ValueError: Argumentos incompatibles, o una tool de ``tools`` que
+                el servidor no tiene.
+
+        Ejemplo:
+            github = AgentCapabilities.from_mcp(
+                "https://api.githubcopilot.com/mcp/", name="github", token=TOKEN)
+            archivos = AgentCapabilities.from_mcp(
+                command=["npx", "-y", "@modelcontextprotocol/server-filesystem", "."],
+                name="archivos")
+        """
+        from instantneo.mcp.capabilities import connect
+        return connect(url, name=name, command=command, token=token, headers=headers,
+                       env=env, cwd=cwd, tools=tools, description=description, timeout=timeout)
 
     # ═══════════════════════════════════════════════════════
     # GLOBAL INSTRUCTIONS

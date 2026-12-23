@@ -1,3 +1,4 @@
+import copy
 import functools
 import contextvars
 import inspect
@@ -9,6 +10,7 @@ def tool(
     parameters: Optional[Dict[str, Dict[str, Any]]] = None,
     tags: Optional[List[str]] = None,
     version: Optional[str] = "1.0",
+    input_schema: Optional[Dict[str, Any]] = None,
     **additional_metadata
 ):
     """
@@ -17,7 +19,15 @@ def tool(
     Automatically extracts parameter types and function documentation (description and
     parameters) in Google, NumPy, or reStructuredText format if not specified in the decorator's
     metadata. Values provided manually take precedence.
+
+    ``input_schema`` accepts a complete JSON Schema (``{"type": "object", ...}``) for the
+    arguments. It is sent to the model as is, so nested types, ``$defs`` and restrictions
+    are kept. If ``parameters`` is also given, ``input_schema`` takes precedence.
     """
+    if input_schema is not None:
+        if not isinstance(input_schema, dict) or input_schema.get("type") != "object":
+            raise ValueError("'input_schema' must be a JSON Schema with type 'object'.")
+        input_schema = copy.deepcopy(input_schema)
     tags = tags or []  # Asigna lista vacía si no se proporcionan tags
 
     def decorator(func):
@@ -92,6 +102,14 @@ def tool(
             'tags': tags,
             'version': version,
         }
+        if input_schema is not None:
+            metadata['parameters'] = {
+                name: {"description": "", "type": "any", **prop} if isinstance(prop, dict)
+                else {"description": "", "type": "any"}
+                for name, prop in (input_schema.get("properties") or {}).items()
+            }
+            metadata['required'] = list(input_schema.get("required") or [])
+            metadata['input_schema'] = input_schema
         metadata.update(additional_metadata)
 
         # Context variable para almacenar la información de la última llamada a la función

@@ -315,6 +315,75 @@ finance_agent = InstantNeo(
 )
 ```
 
+## Tools de un Servidor MCP
+
+[MCP](https://modelcontextprotocol.io) es un estándar para publicar tools que cualquier agente puede usar. `AgentCapabilities.from_mcp` conecta con un servidor y devuelve una capability con sus tools:
+
+```python
+import os
+from instantneo import AgentCapabilities, InstantNeo
+
+# Servidor remoto
+github = AgentCapabilities.from_mcp(
+    "https://api.githubcopilot.com/mcp/",
+    name="github",
+    token=os.environ["GITHUB_TOKEN"],
+)
+
+# Servidor local: corre como un proceso
+archivos = AgentCapabilities.from_mcp(
+    command=["npx", "-y", "@modelcontextprotocol/server-filesystem", "./docs"],
+    name="archivos",
+    tools=["read_text_file", "list_directory"],  # opcional: solo estas
+)
+
+agente = InstantNeo(..., tools=[github, archivos])
+```
+
+| Argumento | Para qué sirve |
+| --- | --- |
+| `url` o `command` | Dirección de un servidor remoto, o comando de uno local (como lista) |
+| `name` | Nombre del servidor dentro del agente |
+| `token`, `headers` | Credenciales de un servidor remoto |
+| `env`, `cwd` | Variables y carpeta de trabajo de un servidor local |
+| `tools` | Nombres de las tools a incluir. Por defecto, todas |
+| `timeout` | Segundos máximos de espera por respuesta (60) |
+
+**Conexión.** Se conecta al llamar a `from_mcp`, así que una URL, un token o un comando incorrectos fallan ahí con un `MCPError` (en `instantneo.mcp`). La conexión se reutiliza en todas las llamadas. Se cierra con `archivos.close()`, con `with`, o al terminar el programa.
+
+**Resultados.** El agente recibe los datos estructurados o el texto de la tool. Las imágenes, el audio y otros binarios se mencionan, pero su contenido no se incluye. Para obtener la respuesta completa desde Python: `archivos.call_tool("nombre", {...})`.
+
+**Fallos.** Si la tool falla o el servidor no responde, el agente recibe `{"error": "..."}` y puede seguir. InstantNeo no repite una llamada que pudo haberse ejecutado. Si el servidor rechaza las credenciales, se lanza `MCPAuthError`.
+
+**Nombres.** Los caracteres que los modelos no aceptan se reemplazan: `admin.tools.list` pasa a ser `admin_tools_list`. En `tools=` se usa el nombre original.
+
+**Seguridad.** Un servidor MCP ejecuta acciones de verdad: usa servidores en los que confíes y pasa solo las tools necesarias. Un servidor local no recibe tus variables de entorno, salvo las básicas (como `PATH`) y las de proxy; las demás se pasan con `env`. Las instrucciones que sugiere el servidor están en `archivos.server_instructions` y no se agregan al agente por sí solas.
+
+### Versiones Admitidas
+
+| Versión del protocolo | Servidor remoto | Servidor local |
+| --- | --- | --- |
+| 2026-07-28 | Sí | Sí |
+| 2025-11-25, 2025-06-18 y 2025-03-26 | Sí | Sí |
+| 2024-11-05 | No | No |
+
+La versión se detecta sola. Todavía no se admite el login por OAuth, los prompts y recursos, ni las tools que piden datos al usuario a mitad de la llamada. Si dos servidores tienen una tool con el mismo nombre, por ahora solo se usa la primera.
+
+### Tools con un JSON Schema Propio
+
+Si ya tienes el esquema de los argumentos, `input_schema` lo envía completo al modelo, con tipos anidados y restricciones:
+
+```python
+@tool(description="Crea un pedido", input_schema={
+    "type": "object",
+    "properties": {"items": {"type": "array", "items": {"type": "string"}, "minItems": 1}},
+    "required": ["items"],
+    "additionalProperties": False,
+})
+def crear_pedido(items: list) -> dict:
+    return {"items": items}
+```
+
 ## Integración de InstantNeo y AgentCapabilities
 
 Cada instancia de InstantNeo crea y mantiene automáticamente una instancia de AgentCapabilities interno.

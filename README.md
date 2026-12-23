@@ -72,6 +72,26 @@ neo = InstantNeo(
 print(neo.run("Three agents ahead. What move?"))
 ```
 
+### Plug Into MCP Servers
+
+```python
+from instantneo import AgentCapabilities, InstantNeo
+
+files = AgentCapabilities.from_mcp(
+    command=["npx", "-y", "@modelcontextprotocol/server-filesystem", "./docs"],
+    name="files",
+)
+# Remote server: AgentCapabilities.from_mcp("https://...", name="...", token="...")
+
+neo = InstantNeo(
+    provider="openai",
+    api_key="your-api-key",
+    model="gpt-4.1-mini",
+    role_setup="You answer questions about the files.",
+    tools=files
+)
+```
+
 ### Use Vertex AI
 
 ```python
