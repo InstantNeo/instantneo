@@ -27,6 +27,32 @@ from instantneo.models.gemini import (
 # CLIENTE PRINCIPAL
 # ============================================================================
 
+# Lo que admite ``parameters`` (subconjunto de OpenAPI). Con cualquier otra
+# palabra clave, Gemini rechaza el pedido y hay que usar ``parametersJsonSchema``.
+_OPENAPI_KEYS = {
+    "anyOf", "default", "description", "enum", "example", "format", "items",
+    "maxItems", "maxLength", "maxProperties", "maximum", "minItems", "minLength",
+    "minProperties", "minimum", "nullable", "pattern", "properties",
+    "propertyOrdering", "required", "title", "type",
+}
+
+
+def _is_openapi_schema(schema: Any) -> bool:
+    if not isinstance(schema, dict) or not _OPENAPI_KEYS.issuperset(schema):
+        return False
+    if not isinstance(schema.get("type", ""), str):
+        return False
+    children = list((schema.get("properties") or {}).values()) + list(schema.get("anyOf") or [])
+    if "items" in schema:
+        children.append(schema["items"])
+    return all(_is_openapi_schema(child) for child in children)
+
+
+def _parameters_field(schema: Any) -> str:
+    """Campo de ``functionDeclarations`` donde va el esquema de una tool."""
+    return "parameters" if not schema or _is_openapi_schema(schema) else "parametersJsonSchema"
+
+
 class GeminiClient:
     """Cliente HTTP para Google Gemini API"""
 
@@ -115,7 +141,7 @@ class GeminiClient:
                     {
                         "name": tool.name,
                         "description": tool.description,
-                        "parameters": tool.parameters,
+                        _parameters_field(tool.parameters): tool.parameters,
                     }
                     for tool in tools
                 ]
