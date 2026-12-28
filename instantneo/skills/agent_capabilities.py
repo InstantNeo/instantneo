@@ -5,6 +5,7 @@ import pkgutil
 import importlib
 import importlib.util
 import inspect
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Dict, List, Any, Union, Optional, Callable
 from pathlib import Path
@@ -23,6 +24,7 @@ class ActivationRecord:
     context: str                           # Texto/instrucciones que inyecta
     tools: Dict[str, Callable] = field(default_factory=dict)     # Tools callables que trajo
     tool_registry_keys: List[str] = field(default_factory=list)  # Keys registradas en registry (para cleanup)
+    result: Dict[str, Any] = field(default_factory=dict)
 
 
 class CapabilityLoader:
@@ -486,7 +488,12 @@ class AgentCapabilities:
     def activate(self, name: str, **kwargs) -> Dict[str, Any]:
         """
         Activa un skill/folder/manager por nombre o path.
+        Repetir la activación devuelve el resultado original. Para recargar
+        los scripts, desactivar primero el item.
         """
+        if name in self._active_items:
+            return deepcopy(self._active_items[name].result)
+
         item, item_type = self._find_item(name)
 
         if item is None:
@@ -542,6 +549,7 @@ class AgentCapabilities:
             context=context,
             tools=tools,
             tool_registry_keys=new_keys,
+            result=deepcopy(result),
         )
         self._active_items[name] = record
 
