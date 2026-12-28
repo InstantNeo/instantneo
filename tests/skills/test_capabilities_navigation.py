@@ -91,6 +91,63 @@ def test_activate_skill_folder(tmp_path):
     assert "instructions" in result
 
 
+def test_repeat_activation_preserves_script_tools_until_deactivation(tmp_path):
+    caps = AgentCapabilities(skills=[_nav_tool_a])
+    base_registry = caps.registry.copy()
+    base_schemas = caps.get_schemas()
+    caps.load_skills.from_skill_folder(_make_skill_folder(tmp_path, "reports"))
+    scripts = tmp_path / "reports" / "scripts"
+    scripts.mkdir()
+    (scripts / "report.py").write_text(
+        "from instantneo import tool\n"
+        "@tool()\n"
+        "def summarize(text: str):\n"
+        "    return text\n",
+        encoding="utf-8",
+    )
+
+    for _ in range(2):
+        first = caps.activate("reports")
+        summarize = caps.registry["report.summarize"]
+        first["skills_loaded"].clear()
+        again = caps.activate("reports")
+        assert again["skills_loaded"] == ["report.summarize"]
+        assert caps.registry["report.summarize"] is summarize
+        assert caps.get_active_tools() == {"summarize": summarize}
+        assert caps.get_active_context().count("Do the thing.") == 1
+        assert len(caps.get_schemas()) == len(base_schemas) + 1
+
+        assert caps.deactivate("reports")
+        assert caps.registry == base_registry
+        assert caps.registry_by_name == {"_nav_tool_a": [_nav_tool_a]}
+        assert caps.get_schemas() == base_schemas
+        assert caps.get_active_context() == ""
+        assert not caps.deactivate("reports")
+
+
+def test_repeat_activation_of_child_tool_preserves_cleanup():
+    caps = AgentCapabilities()
+    caps.load_skills.from_manager(AgentCapabilities(name="child", skills=[_nav_tool_b]))
+    caps.activate("child/_nav_tool_b")
+    caps.activate("child/_nav_tool_b")
+    with pytest.raises(ValueError):
+        caps.activate("child/missing")
+    assert caps.get_active_tools() == {"_nav_tool_b": _nav_tool_b}
+    assert caps.deactivate("child/_nav_tool_b")
+    assert caps.registry == {}
+    assert caps.registry_by_name == {}
+    assert caps.get_duplicate_tools() == {}
+
+
+def test_repeat_activation_leaves_pre_registered_tool_in_place():
+    caps = AgentCapabilities(skills=[_nav_tool_a])
+    caps.activate("_nav_tool_a")
+    caps.activate("_nav_tool_a")
+    assert caps.deactivate("_nav_tool_a")
+    assert caps.get_tool_by_name("_nav_tool_a") is _nav_tool_a
+    assert caps.get_active_tools() == {}
+
+
 def test_activate_nonexistent_raises():
     caps = AgentCapabilities()
     with pytest.raises(ValueError):
