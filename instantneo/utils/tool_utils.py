@@ -1,4 +1,5 @@
 # tool_utils.py
+import copy
 from typing import Dict, Any
 
 
@@ -26,6 +27,19 @@ def format_tool(skill_info: Dict[str, Any]) -> Dict[str, Any]:
     if 'parameters' not in skill_info:
         raise ValueError(
             f"Skill metadata for '{skill_info.get('name', 'unknown')}' is missing 'parameters' key.")
+    if isinstance(skill_info.get("input_schema"), dict):
+        # JSON Schema explícito: va completo, sin reconstruirlo.
+        schema = copy.deepcopy(skill_info["input_schema"])
+        schema.pop("$schema", None)           # dialecto, no una restricción
+        schema.setdefault("properties", {})   # OpenAI lo exige aunque esté vacío
+        return {
+            "type": "function",
+            "function": {
+                "name": skill_info["name"],
+                "description": skill_info["description"],
+                "parameters": schema,
+            },
+        }
     properties = {}
     for name, param in skill_info["parameters"].items():
         param_type = param["type"]
