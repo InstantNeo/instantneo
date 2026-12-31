@@ -36,17 +36,17 @@ def _arguments(schema: dict) -> dict:
 
 def main(url: str) -> None:
     context = json.loads(os.environ.get("MCP_CONFORMANCE_CONTEXT") or "{}")
-    with AgentCapabilities.from_mcp(url, name="conformance", prefix=False, timeout=25) as caps:
+    with AgentCapabilities.from_mcp(url, name="conformance", timeout=25) as caps:
         print("versión:", caps.protocol_version, "tools:", caps.get_tool_names())
         calls = context.get("toolCalls")
         if calls:
             for call in calls:
-                print(call["name"], caps.get_tool_by_name(call["name"])(**call["arguments"]))
+                print(call["name"], caps.get_tool_by_name(f"conformance_{call['name']}")(**call["arguments"]))
             return
-        if "json_schema_echo" in caps.get_tool_names():
+        if "conformance_json_schema_echo" in caps.get_tool_names():
             # El escenario pide devolver el esquema tal como lo recibió el cliente.
-            focal = caps.get_tool_by_name("json_schema_2020_12_tool").tool_metadata
-            print(caps.get_tool_by_name("json_schema_echo")(schema=focal["input_schema"]))
+            focal = caps.get_tool_by_name("conformance_json_schema_2020_12_tool").tool_metadata
+            print(caps.get_tool_by_name("conformance_json_schema_echo")(schema=focal["input_schema"]))
             return
         for name in sorted(caps.get_tool_names()):
             fn = caps.get_tool_by_name(name)

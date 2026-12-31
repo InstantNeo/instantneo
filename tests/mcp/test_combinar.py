@@ -49,11 +49,6 @@ def test_prefijo_cambia_solo_el_nombre(http):  # noqa: F811
     assert sent == ["eco"]                      # el servidor recibe el nombre original
 
 
-def test_se_puede_desactivar():
-    with servidor(prefix=False) as caps:
-        assert descripciones(caps) == {"eco": "Devuelve el texto"}
-
-
 def test_el_nombre_de_la_capability_se_adapta_y_tiene_un_maximo():
     with servidor("Mi tienda") as caps:
         assert caps.get_tool_names() == ["Mi_tienda_eco"]
@@ -74,26 +69,20 @@ def test_nombre_con_prefijo_respeta_el_maximo():
 
 # ── Nombres repetidos ────────────────────────────────────────────────
 
-def test_sin_prefijo_la_misma_tool_en_dos_servidores_produce_un_error():
-    with servidor("github", prefix=False) as a, servidor("drive", prefix=False) as b:
-        with pytest.raises(ValueError, match=r"'eco'.*'github'.*'drive'.*prefix=False"):
-            agente([a, b])
-
-
 @pytest.mark.parametrize("mcp_primero", [True, False])
 def test_una_tool_propia_con_el_mismo_nombre_produce_un_error(mcp_primero):
-    with servidor(prefix=False) as remota:
-        orden = [remota, propia("eco")]
+    with servidor() as remota:
+        orden = [remota, propia("github_eco")]
         with pytest.raises(ValueError, match="una tool propia"):
             agente(orden if mcp_primero else orden[::-1])
 
 
 def test_registrar_en_el_agente_una_tool_repetida_produce_un_error():
-    with servidor(prefix=False) as remota:
+    with servidor() as remota:
         neo = agente(remota)
         with pytest.raises(ValueError, match="repetida"):
-            neo.register_tool(propia("eco").get_tool_by_name("eco"))
-        assert remota.get_tool_by_name("eco")(texto="a") == "a"
+            neo.register_tool(propia("github_eco").get_tool_by_name("github_eco"))
+        assert remota.get_tool_by_name("github_eco")(texto="a") == "a"
 
 
 def test_el_prefijo_evita_el_conflicto():

@@ -29,7 +29,7 @@ class MCPCapabilities(AgentCapabilities):
     """
 
     def __init__(self, client: MCPClient, name: str, description: Optional[str] = None,
-                 tools: Optional[Sequence[str]] = None, prefix: bool = True):
+                 tools: Optional[Sequence[str]] = None):
         super().__init__(name=name, description=description)
         self._client = client
         try:
@@ -40,7 +40,7 @@ class MCPCapabilities(AgentCapabilities):
             raise
         taken: set = set()
         for definition in definitions:
-            self.register_tool(_bind(client, definition, name, taken, prefix))
+            self.register_tool(_bind(client, definition, name, taken))
 
     @property
     def protocol_version(self) -> Optional[str]:
@@ -89,7 +89,7 @@ class MCPCapabilities(AgentCapabilities):
 def connect(url: Optional[str] = None, *, name: str, command: Optional[Sequence[str]] = None,
             token: Optional[str] = None, headers: Optional[Dict[str, str]] = None,
             env: Optional[Dict[str, str]] = None, cwd: Optional[str] = None,
-            tools: Optional[Sequence[str]] = None, prefix: bool = True,
+            tools: Optional[Sequence[str]] = None,
             description: Optional[str] = None, timeout: float = 60) -> MCPCapabilities:
     """Implementación de ``AgentCapabilities.from_mcp``."""
     if (url is None) == (command is None):
@@ -98,12 +98,10 @@ def connect(url: Optional[str] = None, *, name: str, command: Optional[Sequence[
         raise ValueError("name es obligatorio: identifica al servidor dentro del agente.")
     if isinstance(tools, str):
         raise TypeError("tools debe ser una lista de nombres, por ejemplo: tools=['buscar'].")
-    if not isinstance(prefix, bool):
-        raise TypeError("prefix es True o False: el prefijo es el nombre de la capability (name).")
-    if prefix and len(name) > _MAX_PREFIX:
+    if len(name) > _MAX_PREFIX:
         raise ValueError(
             f"name admite como máximo {_MAX_PREFIX} caracteres, porque se antepone al nombre de "
-            "cada tool. Acórtalo o usa prefix=False.")
+            "cada tool.")
     if timeout <= 0:
         raise ValueError("timeout debe ser mayor que cero.")
     if url is not None:
@@ -118,7 +116,7 @@ def connect(url: Optional[str] = None, *, name: str, command: Optional[Sequence[
                 "token y headers solo aplican a servidores remotos (url). "
                 "A un servidor local las credenciales se le pasan con env={...}.")
         transport = StdioTransport(validate_command(command), env=env, cwd=cwd)
-    return MCPCapabilities(MCPClient(transport, timeout), name, description, tools, prefix)
+    return MCPCapabilities(MCPClient(transport, timeout), name, description, tools)
 
 
 def _select(available: List[Dict[str, Any]], wanted: Optional[Sequence[str]],
@@ -147,11 +145,10 @@ def _local_name(remote: str, taken: set) -> str:
     return candidate
 
 
-def _bind(client: MCPClient, definition: Dict[str, Any], server: str, taken: set,
-          prefix: bool = True) -> Callable:
+def _bind(client: MCPClient, definition: Dict[str, Any], server: str, taken: set) -> Callable:
     """Función Python normal que ejecuta la tool remota."""
     remote = definition["name"]
-    local = _local_name(f"{server}_{remote}" if prefix else remote, taken)
+    local = _local_name(f"{server}_{remote}", taken)
 
     def call(**arguments: Any) -> Any:
         try:

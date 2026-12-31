@@ -4,7 +4,7 @@
 
 `AgentCapabilities.from_mcp` se conecta a un servidor y devuelve una capability con sus tools. Desde ese momento se usa como cualquier otra capability, en un `InstantNeo` o en un `InstantLoop`. El modelo recibe tools comunes y no necesita saber que provienen de MCP.
 
-> **El nombre de la capability forma parte del nombre de sus tools.** Con `name="github"`, la tool `buscar` del servidor se llama `github_buscar` en el agente. Es el comportamiento por defecto y se explica en [Nombres de las tools](#nombres-de-las-tools).
+> **El nombre de la capability forma parte del nombre de sus tools.** Con `name="github"`, la tool `buscar` del servidor se llama `github_buscar` en el agente. Ocurre siempre y se explica en [Nombres de las tools](#nombres-de-las-tools).
 
 ## Elegir el caso
 
@@ -189,18 +189,9 @@ Solo el nombre. La descripción y el esquema llegan al modelo como los define el
 
 Los proveedores de modelos solo aceptan letras sin tilde, números, `_` y `-`, con un máximo de 64 caracteres. InstantNeo reemplaza los demás por `_`: con `name="Mi tienda"`, la tool `admin.listar` pasa a ser `Mi_tienda_admin_listar`.
 
-### Conservar los nombres originales: `prefix=False`
-
-```python
-github = AgentCapabilities.from_mcp(URL_GITHUB, name="github", prefix=False, token=TOKEN)
-# El agente recibe buscar
-```
-
-Es útil si ya existen instrucciones escritas con los nombres originales y se usa un solo servidor.
-
 ### Nombres repetidos
 
-Si una tool MCP comparte nombre con otra, de un servidor o propia, crear el agente produce un `ValueError`. El error evita que una acción se ejecute en el servidor equivocado. Ocurre cuando dos servidores tienen el mismo `name`, o cuando se usa `prefix=False`. Se resuelve con un `name` diferente en cada uno y sin desactivar el prefijo.
+Si una tool MCP comparte nombre con otra, de un servidor o propia, crear el agente produce un `ValueError`. El error evita que una acción se ejecute en el servidor equivocado. Ocurre cuando dos servidores tienen el mismo `name` y una tool en común, o cuando una tool propia ya se llama `github_buscar`. Se resuelve con un `name` diferente.
 
 ## Resultados y errores
 
@@ -261,7 +252,6 @@ Si varios agentes usan la misma capability, comparten la conexión. Al cerrarla,
 | `command` | Ejecutable y argumentos, como lista | 1 |
 | `name` | Nombre de la capability y prefijo de sus tools. Obligatorio | Todos |
 | `tools` | Nombres originales de las tools a incluir. Por defecto, todas | Todos |
-| `prefix` | Antepone `name` al nombre de cada tool. Por defecto, `True` | Todos |
 | `description` | Descripción de la capability | Todos |
 | `timeout` | Segundos máximos de espera por respuesta. Por defecto, 60 | Todos |
 | `token` | Token de acceso (Bearer) | 2 y 3 |
