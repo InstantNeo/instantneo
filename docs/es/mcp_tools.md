@@ -181,6 +181,24 @@ El prefijo se aplica siempre, aunque haya un solo servidor. Así, el nombre de u
 
 Solo el nombre. La descripción y el esquema llegan al modelo como los define el servidor. Pueden mencionar el nombre original de otra tool, como «usa `buscar` primero». El nombre original se conserva al final del nuevo, por lo que el modelo suele poder relacionarlos. Si no es suficiente, se puede aclarar en `role_setup`: «Las tools de GitHub empiezan con `github_`».
 
+### Instrucciones del servidor
+
+Un servidor puede ofrecer instrucciones generales sobre cómo usar sus tools. InstantNeo no las agrega al agente: son textos externos que influyen en su comportamiento, y conviene que los revises antes. Se consultan en `github.server_instructions`, que es `None` si el servidor no las ofrece.
+
+Suelen mencionar los nombres originales. Si decides usarlas, indica a qué tools se refieren, antes de crear el agente:
+
+```python
+if github.server_instructions:
+    github.set_global_instructions(
+        "Instrucciones para las tools que empiezan con github_. "
+        "El texto las menciona sin ese prefijo.\n\n"
+        + github.server_instructions)
+```
+
+Esta aclaración es necesaria sobre todo con varias capabilities: InstantNeo reúne sus instrucciones globales en un solo texto y no indica de cuál proviene cada una.
+
+Las instrucciones globales de tus propias capabilities no cambian, porque sus tools no llevan prefijo. Si mencionan una tool MCP, deben usar el nombre con prefijo.
+
 ### Elegir el `name`
 
 - Conviene un nombre corto y descriptivo: `github`, `ventas`. Admite hasta 32 caracteres.
@@ -242,7 +260,7 @@ Si varios agentes usan la misma capability, comparten la conexión. Al cerrarla,
 
 - Un servidor MCP ejecuta acciones reales. Conéctate solo a servidores en los que confíes y limita las tools con `tools=`.
 - Los textos de un servidor llegan al modelo: descripciones, resultados y errores. Un servidor malicioso podría usarlos para influir en el agente.
-- Las instrucciones que sugiere el servidor no se agregan al agente. Se consultan en `github.server_instructions` y, si las consideras adecuadas, se incluyen con `github.set_global_instructions(...)` antes de crear el agente.
+- Las instrucciones que sugiere el servidor no se agregan al agente. Revísalas antes de incluirlas, como se explica en [Instrucciones del servidor](#instrucciones-del-servidor).
 
 ## Referencia de argumentos
 
