@@ -29,7 +29,7 @@ class MCPCapabilities(AgentCapabilities):
     """
 
     def __init__(self, client: MCPClient, name: str, description: Optional[str] = None,
-                 tools: Optional[Sequence[str]] = None, prefix: bool = False):
+                 tools: Optional[Sequence[str]] = None, prefix: bool = True):
         super().__init__(name=name, description=description)
         self._client = client
         try:
@@ -89,7 +89,7 @@ class MCPCapabilities(AgentCapabilities):
 def connect(url: Optional[str] = None, *, name: str, command: Optional[Sequence[str]] = None,
             token: Optional[str] = None, headers: Optional[Dict[str, str]] = None,
             env: Optional[Dict[str, str]] = None, cwd: Optional[str] = None,
-            tools: Optional[Sequence[str]] = None, prefix: bool = False,
+            tools: Optional[Sequence[str]] = None, prefix: bool = True,
             description: Optional[str] = None, timeout: float = 60) -> MCPCapabilities:
     """Implementación de ``AgentCapabilities.from_mcp``."""
     if (url is None) == (command is None):
@@ -101,7 +101,9 @@ def connect(url: Optional[str] = None, *, name: str, command: Optional[Sequence[
     if not isinstance(prefix, bool):
         raise TypeError("prefix es True o False: el prefijo es el nombre de la capability (name).")
     if prefix and len(name) > _MAX_PREFIX:
-        raise ValueError(f"Con prefix=True, name admite como máximo {_MAX_PREFIX} caracteres.")
+        raise ValueError(
+            f"name admite como máximo {_MAX_PREFIX} caracteres, porque se antepone al nombre de "
+            "cada tool. Acórtalo o usa prefix=False.")
     if timeout <= 0:
         raise ValueError("timeout debe ser mayor que cero.")
     if url is not None:
@@ -146,7 +148,7 @@ def _local_name(remote: str, taken: set) -> str:
 
 
 def _bind(client: MCPClient, definition: Dict[str, Any], server: str, taken: set,
-          prefix: bool = False) -> Callable:
+          prefix: bool = True) -> Callable:
     """Función Python normal que ejecuta la tool remota."""
     remote = definition["name"]
     local = _local_name(f"{server}_{remote}" if prefix else remote, taken)

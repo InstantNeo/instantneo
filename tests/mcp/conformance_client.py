@@ -36,7 +36,7 @@ def _arguments(schema: dict) -> dict:
 
 def main(url: str) -> None:
     context = json.loads(os.environ.get("MCP_CONFORMANCE_CONTEXT") or "{}")
-    with AgentCapabilities.from_mcp(url, name="conformance", timeout=25) as caps:
+    with AgentCapabilities.from_mcp(url, name="conformance", prefix=False, timeout=25) as caps:
         print("versión:", caps.protocol_version, "tools:", caps.get_tool_names())
         calls = context.get("toolCalls")
         if calls:

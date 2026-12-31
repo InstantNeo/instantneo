@@ -13,7 +13,8 @@ Qué muestra este ejemplo
 ------------------------
 1. `AgentCapabilities.from_mcp(...)` conecta con el servidor y devuelve una
    capability. Desde ahí se usa como cualquier otra.
-2. Cómo elegir solo algunas tools: aquí, las de lectura.
+2. Cómo elegir solo algunas tools: aquí, las de lectura. Se indican por su
+   nombre original; el agente las recibe con el prefijo `archivos_`.
 3. Cómo llamar una tool desde Python, sin agente.
 4. Cómo combinarla con tools propias en un `InstantLoop`.
 
@@ -91,12 +92,12 @@ def main() -> None:
         print("Tools:", archivos.get_tool_names())
 
         # ── 2) Desde Python, sin agente ─────────────────────────────
-        listar = archivos.get_tool_by_name("list_directory")
+        listar = archivos.get_tool_by_name("archivos_list_directory")
         print("Contenido:", listar(path=str(carpeta)))
 
         # Un fallo de la tool llega como resultado, no como excepción:
         # así el agente puede leerlo y corregirse.
-        leer = archivos.get_tool_by_name("read_text_file")
+        leer = archivos.get_tool_by_name("archivos_read_text_file")
         print("Archivo inexistente:", leer(path=str(carpeta / "no_existe.md")))
 
         if not API_KEY:

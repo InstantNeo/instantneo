@@ -4,6 +4,8 @@
 
 `AgentCapabilities.from_mcp` se conecta a un servidor y devuelve una capability con sus tools. Desde ese momento se usa como cualquier otra capability, en un `InstantNeo` o en un `InstantLoop`. El modelo recibe tools comunes y no necesita saber que provienen de MCP.
 
+> **El nombre de la capability forma parte del nombre de sus tools.** Con `name="github"`, la tool `buscar` del servidor se llama `github_buscar` en el agente. Es el comportamiento por defecto y se explica en [Nombres de las tools](#nombres-de-las-tools).
+
 ## Elegir el caso
 
 | Caso | Quién inicia el servidor | Qué se indica |
@@ -29,6 +31,7 @@ archivos = AgentCapabilities.from_mcp(
     name="archivos",
     tools=["read_text_file", "list_directory"],  # opcional: solo estas
 )
+# El agente recibe archivos_read_text_file y archivos_list_directory
 
 agente = InstantNeo(
     provider="openai",
@@ -87,8 +90,10 @@ Después, tu programa se conecta a su dirección:
 from instantneo import AgentCapabilities
 
 tienda = AgentCapabilities.from_mcp("http://localhost:8000/mcp", name="tienda")
-print(tienda.get_tool_names())                                    # ['consultar_stock']
-print(tienda.get_tool_by_name("consultar_stock")(producto="teclado"))  # {'result': 12}
+print(tienda.get_tool_names())  # ['tienda_consultar_stock']
+
+consultar = tienda.get_tool_by_name("tienda_consultar_stock")
+print(consultar(producto="teclado"))  # {'result': 12}
 ```
 
 **Errores frecuentes**
@@ -142,30 +147,60 @@ Todas las tools están disponibles desde el primer turno. También se pueden usa
 | --- | --- |
 | Ver los nombres de las tools | `github.get_tool_names()` |
 | Ver lo que recibirá el modelo | `github.get_schemas()` |
-| Llamar una tool y obtener lo mismo que el agente | `github.get_tool_by_name("nombre")(argumento=valor)` |
-| Llamar una tool y obtener la respuesta MCP completa | `github.call_tool("nombre_original", {"argumento": valor})` |
+| Llamar una tool y obtener lo mismo que el agente | `github.get_tool_by_name("github_buscar")(argumento=valor)` |
+| Llamar una tool y obtener la respuesta MCP completa | `github.call_tool("buscar", {"argumento": valor})` |
 
 La lista de tools se obtiene al conectarse. Si el servidor la modifica después, se necesita crear otra capability.
 
-## Nombres repetidos: `prefix`
+## Nombres de las tools
 
-Dos servidores pueden ofrecer una tool con el mismo nombre, como `buscar`. En ese caso, crear el agente produce un `ValueError`. Lo mismo ocurre si una tool propia comparte nombre con una de MCP. El error evita que una acción se ejecute en el servidor equivocado.
-
-`prefix=True` antepone el nombre de la capability (`name=`) al de cada tool:
+Los nombres son únicos dentro de un servidor, pero dos servidores pueden ofrecer una tool con el mismo nombre, como `buscar`. Para distinguirlas, InstantNeo antepone el nombre de la capability al de cada tool:
 
 ```python
-github = AgentCapabilities.from_mcp(URL_GITHUB, name="github", prefix=True, token=TOKEN)
-drive = AgentCapabilities.from_mcp(URL_DRIVE, name="drive", prefix=True, token=OTRO_TOKEN)
-# El modelo recibe github_buscar y drive_buscar
+github = AgentCapabilities.from_mcp(URL_GITHUB, name="github", token=TOKEN)
+drive = AgentCapabilities.from_mcp(URL_DRIVE, name="drive", token=OTRO_TOKEN)
+# El agente recibe github_buscar y drive_buscar
 ```
 
-Cada servidor debe tener un `name` diferente, de 32 caracteres como máximo.
+El prefijo se aplica siempre, aunque haya un solo servidor. Así, el nombre de una tool no cambia cuando se agrega otro.
 
-El prefijo solo cambia el nombre. La descripción y el esquema llegan al modelo como los define el servidor, y pueden mencionar el nombre original de otra tool. El nombre original se conserva al final del nuevo, por lo que el modelo suele poder relacionarlos. Si no es suficiente, se puede aclarar en `role_setup`: «Las tools de GitHub empiezan con `github_`».
+### Qué nombre se usa en cada lugar
 
-En `tools=` y en `call_tool` se usa siempre el nombre original.
+| Lugar | Nombre | Ejemplo |
+| --- | --- | --- |
+| `role_setup`, instrucciones y lo que recibe el modelo | Con prefijo | `github_buscar` |
+| `agente.run(..., tools=[...])` | Con prefijo | `github_buscar` |
+| `get_tool_names()`, `get_tool_by_name()` e historial de un loop | Con prefijo | `github_buscar` |
+| `tools=` de `from_mcp` | Original | `buscar` |
+| `call_tool()` | Original | `buscar` |
+| Textos escritos por el servidor | Original | `buscar` |
 
-Los proveedores de modelos solo aceptan letras sin tilde, números, `_` y `-`, con un máximo de 64 caracteres. InstantNeo adapta los demás nombres: `admin.tools.list` pasa a ser `admin_tools_list`.
+`from_mcp` y `call_tool` se dirigen al servidor, que solo conoce el nombre original.
+
+### Qué se modifica
+
+Solo el nombre. La descripción y el esquema llegan al modelo como los define el servidor. Pueden mencionar el nombre original de otra tool, como «usa `buscar` primero». El nombre original se conserva al final del nuevo, por lo que el modelo suele poder relacionarlos. Si no es suficiente, se puede aclarar en `role_setup`: «Las tools de GitHub empiezan con `github_`».
+
+### Elegir el `name`
+
+- Conviene un nombre corto y descriptivo: `github`, `ventas`. Admite hasta 32 caracteres.
+- Cada servidor debe tener uno diferente.
+- Cambiarlo también cambia el nombre de las tools. Se debe actualizar todo texto o código que las mencione.
+
+Los proveedores de modelos solo aceptan letras sin tilde, números, `_` y `-`, con un máximo de 64 caracteres. InstantNeo reemplaza los demás por `_`: con `name="Mi tienda"`, la tool `admin.listar` pasa a ser `Mi_tienda_admin_listar`.
+
+### Conservar los nombres originales: `prefix=False`
+
+```python
+github = AgentCapabilities.from_mcp(URL_GITHUB, name="github", prefix=False, token=TOKEN)
+# El agente recibe buscar
+```
+
+Es útil si ya existen instrucciones escritas con los nombres originales y se usa un solo servidor.
+
+### Nombres repetidos
+
+Si una tool MCP comparte nombre con otra, de un servidor o propia, crear el agente produce un `ValueError`. El error evita que una acción se ejecute en el servidor equivocado. Ocurre cuando dos servidores tienen el mismo `name`, o cuando se usa `prefix=False`. Se resuelve con un `name` diferente en cada uno y sin desactivar el prefijo.
 
 ## Resultados y errores
 
@@ -224,9 +259,9 @@ Si varios agentes usan la misma capability, comparten la conexión. Al cerrarla,
 | --- | --- | --- |
 | `url` | Dirección del servidor. Es el primer argumento | 2 y 3 |
 | `command` | Ejecutable y argumentos, como lista | 1 |
-| `name` | Nombre de la capability. Obligatorio | Todos |
+| `name` | Nombre de la capability y prefijo de sus tools. Obligatorio | Todos |
 | `tools` | Nombres originales de las tools a incluir. Por defecto, todas | Todos |
-| `prefix` | Con `True`, antepone `name` al nombre de cada tool. Por defecto, `False` | Todos |
+| `prefix` | Antepone `name` al nombre de cada tool. Por defecto, `True` | Todos |
 | `description` | Descripción de la capability | Todos |
 | `timeout` | Segundos máximos de espera por respuesta. Por defecto, 60 | Todos |
 | `token` | Token de acceso (Bearer) | 2 y 3 |

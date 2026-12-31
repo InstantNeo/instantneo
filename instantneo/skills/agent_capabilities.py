@@ -208,7 +208,7 @@ class AgentCapabilities:
         env: Optional[Dict[str, str]] = None,
         cwd: Optional[str] = None,
         tools: Optional[List[str]] = None,
-        prefix: bool = False,
+        prefix: bool = True,
         description: Optional[str] = None,
         timeout: float = 60,
     ) -> "MCPCapabilities":
@@ -224,16 +224,16 @@ class AgentCapabilities:
                 local (Streamable HTTP).
             command: Ejecutable y argumentos, como lista, de un servidor local
                 que InstantNeo debe iniciar (stdio). Se usa en lugar de ``url``.
-            name: Nombre de la capability.
+            name: Nombre de la capability. Se antepone al nombre de cada tool.
             token: Token Bearer. Solo con ``url``.
             headers: Headers HTTP adicionales. Solo con ``url``.
             env: Variables de entorno del servidor. Solo con ``command``. El
                 proceso no hereda las demás, salvo las básicas como PATH y HOME.
             cwd: Carpeta de trabajo del servidor. Solo con ``command``.
             tools: Nombres originales de las tools a incluir. Por defecto, todas.
-            prefix: Si es True, antepone ``name`` al nombre de cada tool: con
-                ``name="github"``, ``buscar`` pasa a ser ``github_buscar``.
-                Evita nombres repetidos entre servidores.
+            prefix: Por defecto, con ``name="github"``, la tool ``buscar`` pasa
+                a ser ``github_buscar``. Así no se repiten nombres entre
+                servidores. Con False se conserva el nombre original.
             description: Descripción de la capability.
             timeout: Segundos máximos de espera por respuesta.
 
@@ -312,8 +312,8 @@ class AgentCapabilities:
                            for o in (origin(other), origin(func))]
                 raise ValueError(
                     f"La tool '{func.__name__}' está repetida: proviene de {sources[0]} y de "
-                    f"{sources[1]}. Para distinguirlas, usa prefix=True en AgentCapabilities.from_mcp "
-                    "y un name diferente para cada servidor.")
+                    f"{sources[1]}. Para distinguirlas, usa un name diferente en cada "
+                    "AgentCapabilities.from_mcp y no desactives el prefijo (prefix=False).")
 
     def _load_tools_from_module(self, module,
                                 metadata_filter: Optional[Callable[[Dict[str, Any]], bool]] = None) -> None:

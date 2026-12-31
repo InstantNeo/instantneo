@@ -31,6 +31,12 @@ def command(era, *mode):
     return [sys.executable, SCRIPT, era, *mode]
 
 
+def conectar(*args, **options):
+    """Sin prefijo, para probar con los nombres originales. El prefijo: test_combinar.py."""
+    options.setdefault("prefix", False)
+    return AgentCapabilities.from_mcp(*args, **options)
+
+
 @pytest.fixture
 def http():
     servers = []
@@ -48,7 +54,7 @@ def http():
 def caps(request, http):
     kind, era = request.param
     origin = {"url": http(era).url} if kind == "http" else {"command": command(era)}
-    with AgentCapabilities.from_mcp(name="falso", timeout=10, **origin) as value:
+    with conectar(name="falso", timeout=10, **origin) as value:
         value.expected_version = VERSIONS[era]
         yield value
 
@@ -95,7 +101,7 @@ def test_instrucciones_del_servidor_no_se_agregan_solas(caps):
 # ── Esquemas ─────────────────────────────────────────────────────────
 
 def test_el_modelo_recibe_el_esquema_completo(http):
-    caps = AgentCapabilities.from_mcp(http().url, name="s", tools=["eco", "falla"])
+    caps = conectar(http().url, name="s", tools=["eco", "falla"])
     schemas = {s["function"]["name"]: s["function"] for s in caps.get_schemas()}
     expected = {k: v for k, v in fake_server.SCHEMA.items() if k != "$schema"}
     assert schemas["eco"]["parameters"] == expected
@@ -108,10 +114,10 @@ def test_el_modelo_recibe_el_esquema_completo(http):
 
 def test_tools_elige_y_valida(http):
     url = http().url
-    caps = AgentCapabilities.from_mcp(url, name="s", tools=["falla", "admin.usuarios.listar"])
+    caps = conectar(url, name="s", tools=["falla", "admin.usuarios.listar"])
     assert set(caps.get_tool_names()) == {"falla", "admin_usuarios_listar"}
     with pytest.raises(ValueError, match="no_esta.*Disponibles: eco"):
-        AgentCapabilities.from_mcp(url, name="s", tools=["no_esta"])
+        conectar(url, name="s", tools=["no_esta"])
 
 
 # ── Con el agente ────────────────────────────────────────────────────
@@ -146,7 +152,7 @@ def test_loop_mezcla_tools_locales_y_remotas(http):
     def terminar() -> str:
         return "ok"
 
-    remote = AgentCapabilities.from_mcp(server.url, name="s", tools=["eco", "falla"])
+    remote = conectar(server.url, name="s", tools=["eco", "falla"])
     local = AgentCapabilities(name="local", skills=[terminar])
     agent, adapter = make_agent([remote, local], [
         ("eco", {"texto": "hola"}), ("falla", {}), ("terminar", {})])
@@ -164,7 +170,7 @@ def test_loop_mezcla_tools_locales_y_remotas(http):
 
 def test_get_args_no_llama_al_servidor(http):
     server = http()
-    caps = AgentCapabilities.from_mcp(server.url, name="s", tools=["eco"])
+    caps = conectar(server.url, name="s", tools=["eco"])
     agent, _ = make_agent(caps, [("eco", {"texto": "x"})])
     before = len(server.requests)
     agent.run("hola", execution_mode="get_args")
@@ -190,7 +196,7 @@ def test_llamadas_en_paralelo_no_se_mezclan(caps):
 
 def test_headers_de_2026(http):
     server = http(token="secreto")
-    with AgentCapabilities.from_mcp(server.url, name="s", token="secreto",
+    with conectar(server.url, name="s", token="secreto",
                                     headers={"X-Equipo": "a"}) as caps:
         caps.get_tool_by_name("eco")(texto="ñ")
     _, headers, body = server.requests[-1]
@@ -205,7 +211,7 @@ def test_headers_de_2026(http):
 @pytest.mark.parametrize("era", ["modern", "2025-11-25"])
 def test_respuestas_sse(http, era):
     server = http(era, sse=True)
-    with AgentCapabilities.from_mcp(server.url, name="s") as caps:
+    with conectar(server.url, name="s") as caps:
         assert caps.get_tool_by_name("eco")(texto="a\u2028b") == "a\u2028b"
     if era != "modern":   # responde el ping del servidor
         assert any(b == {"jsonrpc": "2.0", "id": "srv-1", "result": {}}
@@ -214,7 +220,7 @@ def test_respuestas_sse(http, era):
 
 def test_retoma_el_stream_sin_repetir_la_llamada(http):
     server = http("2025-11-25", drop_sse=True)
-    with AgentCapabilities.from_mcp(server.url, name="s") as caps:
+    with conectar(server.url, name="s") as caps:
         assert caps.get_tool_by_name("eco")(texto="hola") == "hola"
     calls = [b for _, _, b in server.requests if b and b.get("method") == "tools/call"]
     assert len(calls) == 1
@@ -222,7 +228,7 @@ def test_retoma_el_stream_sin_repetir_la_llamada(http):
 
 def test_corte_en_2026_avisa_resultado_incierto_y_no_repite(http):
     server = http("modern", drop_sse=True)
-    with AgentCapabilities.from_mcp(server.url, name="s") as caps:
+    with conectar(server.url, name="s") as caps:
         assert "No se sabe si" in caps.get_tool_by_name("eco")(texto="hola")["error"]
     calls = [b for _, _, b in server.requests if b and b.get("method") == "tools/call"]
     assert len(calls) == 1
@@ -230,7 +236,7 @@ def test_corte_en_2026_avisa_resultado_incierto_y_no_repite(http):
 
 def test_sesion_expirada_se_renueva_y_al_cerrar_se_termina(http):
     server = http("2025-06-18")
-    caps = AgentCapabilities.from_mcp(server.url, name="s")
+    caps = conectar(server.url, name="s")
     server.sessions.clear()
     assert caps.get_tool_by_name("eco")(texto="hola") == "hola"
     assert len(server.sessions) == 1
@@ -241,10 +247,10 @@ def test_sesion_expirada_se_renueva_y_al_cerrar_se_termina(http):
 def test_credenciales_rechazadas(http):
     server = http(token="bueno")
     with pytest.raises(MCPAuthError, match="token="):
-        AgentCapabilities.from_mcp(server.url, name="s")
+        conectar(server.url, name="s")
     with pytest.raises(MCPAuthError, match="Revisa el token"):
-        AgentCapabilities.from_mcp(server.url, name="s", token="malo")
-    caps = AgentCapabilities.from_mcp(server.url, name="s", token="bueno")
+        conectar(server.url, name="s", token="malo")
+    caps = conectar(server.url, name="s", token="bueno")
     server.token = "rotado"
     with pytest.raises(MCPAuthError):   # el agente no puede arreglarlo
         caps.get_tool_by_name("eco")(texto="x")
@@ -254,25 +260,25 @@ def test_no_sigue_redirects_a_otro_origen(http):
     other = http()
     server = http(redirect=other.url)
     with pytest.raises(MCPConnectionError, match="otro origen"):
-        AgentCapabilities.from_mcp(server.url, name="s", token="t")
+        conectar(server.url, name="s", token="t")
     assert other.requests == []
 
 
 def test_version_2024_da_error_claro(http):
     with pytest.raises(MCPVersionError, match="2024-11-05"):
-        AgentCapabilities.from_mcp(http("2024-11-05").url, name="s")
+        conectar(http("2024-11-05").url, name="s")
     with pytest.raises(MCPVersionError, match="2024-11-05"):
-        AgentCapabilities.from_mcp(command=command("2024-11-05"), name="s")
+        conectar(command=command("2024-11-05"), name="s")
 
 
 def test_servidor_apagado_no_filtra_la_url():
     with pytest.raises(MCPConnectionError) as error:
-        AgentCapabilities.from_mcp("http://u:clave@127.0.0.1:1/mcp?key=clave", name="s")
+        conectar("http://u:clave@127.0.0.1:1/mcp?key=clave", name="s")
     assert "clave" not in str(error.value)
 
 
 def test_timeout(http):
-    caps = AgentCapabilities.from_mcp(http().url, name="s", timeout=5)
+    caps = conectar(http().url, name="s", timeout=5)
     with pytest.raises(MCPTimeoutError):
         caps.call_tool("lenta", {"segundos": 2}, timeout=0.2)
 
@@ -281,38 +287,38 @@ def test_timeout(http):
 
 def test_servidor_anterior_que_ignora_la_pregunta(monkeypatch):
     monkeypatch.setattr(client_module, "_PROBE_TIMEOUT", 0.3)
-    with AgentCapabilities.from_mcp(command=command("2025-11-25", "ignora"), name="s") as caps:
+    with conectar(command=command("2025-11-25", "ignora"), name="s") as caps:
         assert caps.protocol_version == "2025-11-25"
 
 
 def test_servidor_nuevo_que_tarda_en_iniciar(monkeypatch):
     monkeypatch.setattr(client_module, "_PROBE_TIMEOUT", 0.05)
-    with AgentCapabilities.from_mcp(command=command("modern", "lento_al_iniciar"), name="s") as c:
+    with conectar(command=command("modern", "lento_al_iniciar"), name="s") as c:
         assert c.protocol_version == "2026-07-28"
         assert c.get_tool_by_name("eco")(texto="a") == "a"
 
 
 def test_ignora_texto_suelto_en_stdout():
-    with AgentCapabilities.from_mcp(command=command("modern", "ruido"), name="s") as caps:
+    with conectar(command=command("modern", "ruido"), name="s") as caps:
         assert caps.get_tool_by_name("eco")(texto="a") == "a"
 
 
 def test_si_el_proceso_muere_avisa_y_la_siguiente_llamada_lo_reinicia():
-    with AgentCapabilities.from_mcp(command=command("modern"), name="s") as caps:
+    with conectar(command=command("modern"), name="s") as caps:
         error = caps.get_tool_by_name("muere")()["error"]
         assert "código 7" in error and "No se sabe si" in error
         assert caps.get_tool_by_name("eco")(texto="volví") == "volví"
 
 
 def test_timeout_de_un_proceso_no_rompe_las_demas_llamadas():
-    with AgentCapabilities.from_mcp(command=command("modern"), name="s") as caps:
+    with conectar(command=command("modern"), name="s") as caps:
         with pytest.raises(MCPTimeoutError):
             caps.call_tool("lenta", {"segundos": 1}, timeout=0.2)
         assert caps.get_tool_by_name("eco")(texto="a") == "a"
 
 
 def test_cerrar_termina_el_proceso():
-    caps = AgentCapabilities.from_mcp(command=command("modern"), name="s")
+    caps = conectar(command=command("modern"), name="s")
     process = caps._client._transport._process
     caps.close()
     caps.close()
@@ -335,7 +341,7 @@ def test_al_terminar_python_no_queda_el_proceso():
 def test_el_proceso_no_hereda_credenciales(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "no-debe-pasar")
     with pytest.raises(MCPConnectionError) as error:
-        AgentCapabilities.from_mcp(command=command("modern", "entorno"), name="s",
+        conectar(command=command("modern", "entorno"), name="s",
                                    env={"MI_VARIABLE": "si-debe-pasar"})
     message = str(error.value)
     assert "código 3" in message
@@ -344,13 +350,13 @@ def test_el_proceso_no_hereda_credenciales(monkeypatch):
 
 def test_comando_inexistente():
     with pytest.raises(MCPConnectionError, match="No se encontró el comando"):
-        AgentCapabilities.from_mcp(command=["no-existe-este-comando"], name="s")
+        conectar(command=["no-existe-este-comando"], name="s")
 
 
 # ── Continuaciones de 2026-07-28 ─────────────────────────────────────
 
 def test_continua_con_el_estado_del_servidor(http):
-    with AgentCapabilities.from_mcp(http().url, name="s") as caps:
+    with conectar(http().url, name="s") as caps:
         assert caps.get_tool_by_name("continua")() == "continuó"
         assert "todavía no lo admite" in caps.get_tool_by_name("pide_datos")()["error"]
 
@@ -373,7 +379,7 @@ def test_continua_con_el_estado_del_servidor(http):
 ])
 def test_argumentos_incorrectos(arguments, error):
     with pytest.raises((ValueError, TypeError), match=error):
-        AgentCapabilities.from_mcp(name="s", **arguments)
+        conectar(name="s", **arguments)
 
 
 def test_avisa_si_los_headers_van_sin_cifrar(caplog):
@@ -420,5 +426,5 @@ def test_find_param_headers():
 
 
 def test_mcp_capabilities_es_publica(http):
-    with AgentCapabilities.from_mcp(http().url, name="s") as caps:
+    with conectar(http().url, name="s") as caps:
         assert isinstance(caps, MCPCapabilities)

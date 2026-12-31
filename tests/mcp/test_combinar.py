@@ -36,7 +36,7 @@ def descripciones(caps):
 
 def test_prefijo_cambia_solo_el_nombre(http):  # noqa: F811
     server = http()
-    with AgentCapabilities.from_mcp(server.url, name="gh", prefix=True,
+    with AgentCapabilities.from_mcp(server.url, name="gh",
                                     tools=["eco", "admin.usuarios.listar"]) as caps:
         assert descripciones(caps) == {
             "gh_eco": "Devuelve el texto",
@@ -49,20 +49,20 @@ def test_prefijo_cambia_solo_el_nombre(http):  # noqa: F811
     assert sent == ["eco"]                      # el servidor recibe el nombre original
 
 
-def test_sin_prefijo_la_tool_no_cambia():
-    with servidor() as caps:
+def test_se_puede_desactivar():
+    with servidor(prefix=False) as caps:
         assert descripciones(caps) == {"eco": "Devuelve el texto"}
 
 
 def test_el_nombre_de_la_capability_se_adapta_y_tiene_un_maximo():
-    with servidor("Mi tienda", prefix=True) as caps:
+    with servidor("Mi tienda") as caps:
         assert caps.get_tool_names() == ["Mi_tienda_eco"]
     with pytest.raises(ValueError, match="32"):
-        servidor("x" * 33, prefix=True)
+        servidor("x" * 33)
 
 
-def test_prefijo_con_el_mismo_name_sigue_siendo_un_conflicto():
-    with servidor("s", prefix=True) as a, servidor("s", prefix=True) as b:
+def test_dos_servidores_con_el_mismo_name_son_un_conflicto():
+    with servidor("s") as a, servidor("s") as b:
         with pytest.raises(ValueError, match="name diferente"):
             agente([a, b])
 
@@ -74,36 +74,30 @@ def test_nombre_con_prefijo_respeta_el_maximo():
 
 # ── Nombres repetidos ────────────────────────────────────────────────
 
-def test_dos_servidores_con_la_misma_tool_producen_un_error():
-    with servidor("github") as a, servidor("drive") as b:
-        with pytest.raises(ValueError, match=r"'eco'.*'github'.*'drive'.*prefix="):
-            agente([a, b])
-
-
-def test_tampoco_se_acepta_si_los_servidores_se_llaman_igual():
-    with servidor("s") as a, servidor("s") as b:
-        with pytest.raises(ValueError, match="repetida"):
+def test_sin_prefijo_la_misma_tool_en_dos_servidores_produce_un_error():
+    with servidor("github", prefix=False) as a, servidor("drive", prefix=False) as b:
+        with pytest.raises(ValueError, match=r"'eco'.*'github'.*'drive'.*prefix=False"):
             agente([a, b])
 
 
 @pytest.mark.parametrize("mcp_primero", [True, False])
 def test_una_tool_propia_con_el_mismo_nombre_produce_un_error(mcp_primero):
-    with servidor() as remota:
+    with servidor(prefix=False) as remota:
         orden = [remota, propia("eco")]
         with pytest.raises(ValueError, match="una tool propia"):
             agente(orden if mcp_primero else orden[::-1])
 
 
 def test_registrar_en_el_agente_una_tool_repetida_produce_un_error():
-    with servidor() as remota:
+    with servidor(prefix=False) as remota:
         neo = agente(remota)
         with pytest.raises(ValueError, match="repetida"):
             neo.register_tool(propia("eco").get_tool_by_name("eco"))
         assert remota.get_tool_by_name("eco")(texto="a") == "a"
 
 
-def test_el_prefijo_resuelve_el_conflicto():
-    with servidor("github", prefix=True) as a, servidor("drive", prefix=True) as b:
+def test_el_prefijo_evita_el_conflicto():
+    with servidor("github") as a, servidor("drive") as b:
         neo = agente([a, b, propia("eco")])
         assert set(neo.capabilities.get_tool_names()) == {"github_eco", "drive_eco", "eco"}
         assert neo.capabilities.get_tool_by_name("eco")(texto="a") == "propia: a"
@@ -113,7 +107,7 @@ def test_el_prefijo_resuelve_el_conflicto():
 def test_combinar_dos_veces_la_misma_capability_no_es_un_conflicto():
     with servidor() as caps:
         unida = CapabilitiesOperations.union(caps, caps)
-        assert unida.get_tool_names() == ["eco"]
+        assert unida.get_tool_names() == ["github_eco"]
 
 
 def test_las_tools_propias_repetidas_se_comportan_como_antes():
@@ -129,7 +123,7 @@ def test_union_conserva_tools_e_instrucciones():
     otras.set_global_instructions("Responde breve")
     with servidor() as remota:
         neo = agente([remota, otras])
-        assert set(neo.capabilities.get_tool_names()) == {"eco", "propia"}
+        assert set(neo.capabilities.get_tool_names()) == {"github_eco", "propia"}
         assert neo.capabilities.get_global_instructions() == "Responde breve"
         loop = InstantLoop(agent=neo, history=History(), name="l", stop_tool="propia")
         assert loop is not None
@@ -141,7 +135,7 @@ def test_la_conexion_dura_lo_que_dura_el_agente():
     neo = agente([remota, propia()])
     del remota
     gc.collect()
-    assert neo.capabilities.get_tool_by_name("eco")(texto="sigo") == "sigo"
+    assert neo.capabilities.get_tool_by_name("github_eco")(texto="sigo") == "sigo"
     del neo
     gc.collect()
     assert proceso.wait(timeout=5) is not None
@@ -150,10 +144,10 @@ def test_la_conexion_dura_lo_que_dura_el_agente():
 def test_dos_agentes_comparten_la_conexion():
     remota = servidor()
     uno, dos = agente([remota, propia()]), agente([remota])
-    assert uno.capabilities.get_tool_by_name("eco")(texto="1") == "1"
+    assert uno.capabilities.get_tool_by_name("github_eco")(texto="1") == "1"
     remota.close()
     for neo in (uno, dos):
-        assert "ya se cerró" in neo.capabilities.get_tool_by_name("eco")(texto="x")["error"]
+        assert "ya se cerró" in neo.capabilities.get_tool_by_name("github_eco")(texto="x")["error"]
 
 
 def test_un_servidor_http_que_vuelve_se_usa_de_nuevo(http):  # noqa: F811
@@ -162,7 +156,7 @@ def test_un_servidor_http_que_vuelve_se_usa_de_nuevo(http):  # noqa: F811
     server = http()
     port, handler = server.httpd.server_port, server.httpd.RequestHandlerClass
     with AgentCapabilities.from_mcp(server.url, name="s") as caps:
-        eco = caps.get_tool_by_name("eco")
+        eco = caps.get_tool_by_name("s_eco")
         server.close()
         assert "No se pudo conectar" in eco(texto="a")["error"]
         nuevo = ThreadingHTTPServer(("127.0.0.1", port), handler)
