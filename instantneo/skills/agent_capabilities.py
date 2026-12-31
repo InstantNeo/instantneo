@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .agent_skill import AgentSkill
 from .skill_md_parser import SkillMdParser
+from .tool_decorators import _metadata_from_input_schema
 
 logger = logging.getLogger(__name__)
 
@@ -439,9 +440,26 @@ class AgentCapabilities:
         if key in self.registry:
             func = self.registry[key]
             metadata = func.tool_metadata if hasattr(func, 'tool_metadata') else func.skill_metadata
+            if 'input_schema' in metadata or 'input_schema' in new_metadata:
+                new_metadata = self._with_input_schema(func, metadata, new_metadata)
             metadata.update(new_metadata)
             return True
         return False
+
+    @staticmethod
+    def _with_input_schema(func: Callable, metadata: Dict[str, Any],
+                           new_metadata: Dict[str, Any]) -> Dict[str, Any]:
+        """El esquema es la única fuente de los argumentos: lo demás se deriva de él."""
+        name = new_metadata.get('name', metadata['name'])
+        arguments = _metadata_from_input_schema(
+            name, func, new_metadata.get('input_schema', metadata.get('input_schema')))
+        for field in ('parameters', 'required'):
+            # Reenviar la metadata sin cambios en estos campos no es una contradicción.
+            if field in new_metadata and new_metadata[field] not in (metadata[field], arguments[field]):
+                raise ValueError(
+                    f"Tool '{name}': '{field}' se obtiene de 'input_schema'. "
+                    f"Para cambiarlo, actualiza 'input_schema'.")
+        return {**new_metadata, **arguments}
 
     # Backward compat alias
     update_skill_metadata = update_tool_metadata

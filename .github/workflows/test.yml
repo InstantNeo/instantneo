@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, desarrollo]
   pull_request:
-    branches: [main, desarrollo]
+    branches: [main, desarrollo, feature/mcp-client]
 
 jobs:
   test:
