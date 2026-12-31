@@ -34,14 +34,13 @@ def descripciones(caps):
 
 # ── Prefijo ──────────────────────────────────────────────────────────
 
-def test_prefijo_cambia_el_nombre_y_conserva_el_original_en_la_descripcion(http):  # noqa: F811
+def test_prefijo_cambia_solo_el_nombre(http):  # noqa: F811
     server = http()
     with AgentCapabilities.from_mcp(server.url, name="github", prefix="gh",
                                     tools=["eco", "admin.usuarios.listar"]) as caps:
         assert descripciones(caps) == {
-            "gh_eco": "[Tool 'eco' from 'github'] Devuelve el texto",
-            "gh_admin_usuarios_listar":
-                "[Tool 'admin.usuarios.listar' from 'github'] admin.usuarios.listar",
+            "gh_eco": "Devuelve el texto",
+            "gh_admin_usuarios_listar": "admin.usuarios.listar",
         }
         assert caps.get_tool_by_name("gh_eco")(texto="hola") == "hola"
         assert caps.get_tool_by_name("gh_eco").tool_metadata["mcp"]["tool"]["name"] == "eco"
@@ -50,7 +49,7 @@ def test_prefijo_cambia_el_nombre_y_conserva_el_original_en_la_descripcion(http)
     assert sent == ["eco"]                      # el servidor recibe el nombre original
 
 
-def test_sin_prefijo_no_se_agrega_nada():
+def test_sin_prefijo_la_tool_no_cambia():
     with servidor() as caps:
         assert descripciones(caps) == {"eco": "Devuelve el texto"}
 

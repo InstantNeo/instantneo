@@ -159,12 +159,7 @@ drive = AgentCapabilities.from_mcp(URL_DRIVE, name="drive", prefix="drive", toke
 # El modelo recibe github_buscar y drive_buscar
 ```
 
-Las instrucciones y descripciones del servidor pueden mencionar el nombre original. Para que el modelo los relacione, InstantNeo lo agrega al inicio de cada descripción:
-
-```text
-nombre:       github_buscar
-descripción:  [Tool 'buscar' from 'github'] Busca repositorios por texto.
-```
+El prefijo solo cambia el nombre. La descripción y el esquema llegan al modelo como los define el servidor, y pueden mencionar el nombre original de otra tool. El nombre original se conserva al final del nuevo, por lo que el modelo suele poder relacionarlos. Si no es suficiente, se puede aclarar en `role_setup`: «Las tools de GitHub empiezan con `github_`».
 
 En `tools=` y en `call_tool` se usa siempre el nombre original.
 

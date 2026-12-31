@@ -150,10 +150,6 @@ def _bind(client: MCPClient, definition: Dict[str, Any], server: str, taken: set
     """Función Python normal que ejecuta la tool remota."""
     remote = definition["name"]
     local = _local_name(f"{prefix}_{remote}" if prefix else remote, taken)
-    description = definition.get("description") or definition.get("title") or remote
-    if prefix:
-        # Los textos del servidor mencionan el nombre original: así el modelo los relaciona.
-        description = f"[Tool '{remote}' from '{server}'] {description}"
 
     def call(**arguments: Any) -> Any:
         try:
@@ -172,7 +168,7 @@ def _bind(client: MCPClient, definition: Dict[str, Any], server: str, taken: set
     call.__name__ = call.__qualname__ = local
     call.__module__ = f"mcp.{server}"
     return tool(
-        description=description,
+        description=definition.get("description") or definition.get("title") or remote,
         input_schema=definition["inputSchema"],
         tags=["mcp"],
         mcp={"server": server, "tool": definition},
