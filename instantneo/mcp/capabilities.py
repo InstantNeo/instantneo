@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # Lo que aceptan los proveedores de LLM como nombre de tool.
 _INVALID_NAME_CHARS = re.compile(r"[^a-zA-Z0-9_-]")
 _MAX_NAME = 64
-_PREFIX = re.compile(r"[a-zA-Z_][a-zA-Z0-9_-]{0,31}")
+_MAX_PREFIX = 32
 
 
 class MCPCapabilities(AgentCapabilities):
@@ -29,7 +29,7 @@ class MCPCapabilities(AgentCapabilities):
     """
 
     def __init__(self, client: MCPClient, name: str, description: Optional[str] = None,
-                 tools: Optional[Sequence[str]] = None, prefix: Optional[str] = None):
+                 tools: Optional[Sequence[str]] = None, prefix: bool = False):
         super().__init__(name=name, description=description)
         self._client = client
         try:
@@ -89,7 +89,7 @@ class MCPCapabilities(AgentCapabilities):
 def connect(url: Optional[str] = None, *, name: str, command: Optional[Sequence[str]] = None,
             token: Optional[str] = None, headers: Optional[Dict[str, str]] = None,
             env: Optional[Dict[str, str]] = None, cwd: Optional[str] = None,
-            tools: Optional[Sequence[str]] = None, prefix: Optional[str] = None,
+            tools: Optional[Sequence[str]] = None, prefix: bool = False,
             description: Optional[str] = None, timeout: float = 60) -> MCPCapabilities:
     """Implementación de ``AgentCapabilities.from_mcp``."""
     if (url is None) == (command is None):
@@ -98,10 +98,10 @@ def connect(url: Optional[str] = None, *, name: str, command: Optional[Sequence[
         raise ValueError("name es obligatorio: identifica al servidor dentro del agente.")
     if isinstance(tools, str):
         raise TypeError("tools debe ser una lista de nombres, por ejemplo: tools=['buscar'].")
-    if prefix is not None and not (isinstance(prefix, str) and _PREFIX.fullmatch(prefix)):
-        raise ValueError(
-            "prefix debe empezar con una letra o '_', tener como máximo 32 caracteres y usar "
-            "solo letras sin tilde, números, '_' o '-'. Por ejemplo: prefix='github'.")
+    if not isinstance(prefix, bool):
+        raise TypeError("prefix es True o False: el prefijo es el nombre de la capability (name).")
+    if prefix and len(name) > _MAX_PREFIX:
+        raise ValueError(f"Con prefix=True, name admite como máximo {_MAX_PREFIX} caracteres.")
     if timeout <= 0:
         raise ValueError("timeout debe ser mayor que cero.")
     if url is not None:
@@ -146,10 +146,10 @@ def _local_name(remote: str, taken: set) -> str:
 
 
 def _bind(client: MCPClient, definition: Dict[str, Any], server: str, taken: set,
-          prefix: Optional[str] = None) -> Callable:
+          prefix: bool = False) -> Callable:
     """Función Python normal que ejecuta la tool remota."""
     remote = definition["name"]
-    local = _local_name(f"{prefix}_{remote}" if prefix else remote, taken)
+    local = _local_name(f"{server}_{remote}" if prefix else remote, taken)
 
     def call(**arguments: Any) -> Any:
         try:

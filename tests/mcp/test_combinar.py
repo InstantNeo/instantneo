@@ -36,7 +36,7 @@ def descripciones(caps):
 
 def test_prefijo_cambia_solo_el_nombre(http):  # noqa: F811
     server = http()
-    with AgentCapabilities.from_mcp(server.url, name="github", prefix="gh",
+    with AgentCapabilities.from_mcp(server.url, name="gh", prefix=True,
                                     tools=["eco", "admin.usuarios.listar"]) as caps:
         assert descripciones(caps) == {
             "gh_eco": "Devuelve el texto",
@@ -52,6 +52,19 @@ def test_prefijo_cambia_solo_el_nombre(http):  # noqa: F811
 def test_sin_prefijo_la_tool_no_cambia():
     with servidor() as caps:
         assert descripciones(caps) == {"eco": "Devuelve el texto"}
+
+
+def test_el_nombre_de_la_capability_se_adapta_y_tiene_un_maximo():
+    with servidor("Mi tienda", prefix=True) as caps:
+        assert caps.get_tool_names() == ["Mi_tienda_eco"]
+    with pytest.raises(ValueError, match="32"):
+        servidor("x" * 33, prefix=True)
+
+
+def test_prefijo_con_el_mismo_name_sigue_siendo_un_conflicto():
+    with servidor("s", prefix=True) as a, servidor("s", prefix=True) as b:
+        with pytest.raises(ValueError, match="name diferente"):
+            agente([a, b])
 
 
 def test_nombre_con_prefijo_respeta_el_maximo():
@@ -90,7 +103,7 @@ def test_registrar_en_el_agente_una_tool_repetida_produce_un_error():
 
 
 def test_el_prefijo_resuelve_el_conflicto():
-    with servidor("github", prefix="github") as a, servidor("drive", prefix="drive") as b:
+    with servidor("github", prefix=True) as a, servidor("drive", prefix=True) as b:
         neo = agente([a, b, propia("eco")])
         assert set(neo.capabilities.get_tool_names()) == {"github_eco", "drive_eco", "eco"}
         assert neo.capabilities.get_tool_by_name("eco")(texto="a") == "propia: a"

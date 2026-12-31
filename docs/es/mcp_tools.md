@@ -151,13 +151,15 @@ La lista de tools se obtiene al conectarse. Si el servidor la modifica después,
 
 Dos servidores pueden ofrecer una tool con el mismo nombre, como `buscar`. En ese caso, crear el agente produce un `ValueError`. Lo mismo ocurre si una tool propia comparte nombre con una de MCP. El error evita que una acción se ejecute en el servidor equivocado.
 
-`prefix=` distingue los nombres:
+`prefix=True` antepone el nombre de la capability (`name=`) al de cada tool:
 
 ```python
-github = AgentCapabilities.from_mcp(URL_GITHUB, name="github", prefix="github", token=TOKEN)
-drive = AgentCapabilities.from_mcp(URL_DRIVE, name="drive", prefix="drive", token=OTRO_TOKEN)
+github = AgentCapabilities.from_mcp(URL_GITHUB, name="github", prefix=True, token=TOKEN)
+drive = AgentCapabilities.from_mcp(URL_DRIVE, name="drive", prefix=True, token=OTRO_TOKEN)
 # El modelo recibe github_buscar y drive_buscar
 ```
+
+Cada servidor debe tener un `name` diferente, de 32 caracteres como máximo.
 
 El prefijo solo cambia el nombre. La descripción y el esquema llegan al modelo como los define el servidor, y pueden mencionar el nombre original de otra tool. El nombre original se conserva al final del nuevo, por lo que el modelo suele poder relacionarlos. Si no es suficiente, se puede aclarar en `role_setup`: «Las tools de GitHub empiezan con `github_`».
 
@@ -224,7 +226,7 @@ Si varios agentes usan la misma capability, comparten la conexión. Al cerrarla,
 | `command` | Ejecutable y argumentos, como lista | 1 |
 | `name` | Nombre de la capability. Obligatorio | Todos |
 | `tools` | Nombres originales de las tools a incluir. Por defecto, todas | Todos |
-| `prefix` | Prefijo para los nombres de las tools | Todos |
+| `prefix` | Con `True`, antepone `name` al nombre de cada tool. Por defecto, `False` | Todos |
 | `description` | Descripción de la capability | Todos |
 | `timeout` | Segundos máximos de espera por respuesta. Por defecto, 60 | Todos |
 | `token` | Token de acceso (Bearer) | 2 y 3 |

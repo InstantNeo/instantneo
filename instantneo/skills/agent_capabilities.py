@@ -208,7 +208,7 @@ class AgentCapabilities:
         env: Optional[Dict[str, str]] = None,
         cwd: Optional[str] = None,
         tools: Optional[List[str]] = None,
-        prefix: Optional[str] = None,
+        prefix: bool = False,
         description: Optional[str] = None,
         timeout: float = 60,
     ) -> "MCPCapabilities":
@@ -231,9 +231,9 @@ class AgentCapabilities:
                 proceso no hereda las demás, salvo las básicas como PATH y HOME.
             cwd: Carpeta de trabajo del servidor. Solo con ``command``.
             tools: Nombres originales de las tools a incluir. Por defecto, todas.
-            prefix: Prefijo para los nombres de las tools: con ``"github"``,
-                ``buscar`` pasa a ser ``github_buscar``. Evita nombres repetidos
-                entre servidores.
+            prefix: Si es True, antepone ``name`` al nombre de cada tool: con
+                ``name="github"``, ``buscar`` pasa a ser ``github_buscar``.
+                Evita nombres repetidos entre servidores.
             description: Descripción de la capability.
             timeout: Segundos máximos de espera por respuesta.
 
@@ -312,8 +312,8 @@ class AgentCapabilities:
                            for o in (origin(other), origin(func))]
                 raise ValueError(
                     f"La tool '{func.__name__}' está repetida: proviene de {sources[0]} y de "
-                    f"{sources[1]}. Usa prefix= en AgentCapabilities.from_mcp para distinguirlas, "
-                    "por ejemplo prefix='github'.")
+                    f"{sources[1]}. Para distinguirlas, usa prefix=True en AgentCapabilities.from_mcp "
+                    "y un name diferente para cada servidor.")
 
     def _load_tools_from_module(self, module,
                                 metadata_filter: Optional[Callable[[Dict[str, Any]], bool]] = None) -> None:

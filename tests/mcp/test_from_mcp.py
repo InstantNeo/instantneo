@@ -367,8 +367,7 @@ def test_continua_con_el_estado_del_servidor(http):
     ({"command": ["x"], "token": "a"}, "env="),
     ({"command": "npx algo"}, "lista"),
     ({"url": "https://x", "tools": "eco"}, "lista"),
-    ({"url": "https://x", "prefix": ""}, "prefix"),
-    ({"url": "https://x", "prefix": "mi servidor"}, "prefix"),
+    ({"url": "https://x", "prefix": "github"}, "prefix"),
     ({"url": "http://ejemplo.com", "token": "a"}, "sin cifrar"),
     ({"url": "http://ejemplo.com", "headers": {"authorization": "a"}}, "sin cifrar"),
 ])
