@@ -6,12 +6,15 @@ import importlib
 import importlib.util
 import inspect
 from dataclasses import dataclass, field
-from typing import Dict, List, Any, Union, Optional, Callable
+from typing import Dict, List, Any, Union, Optional, Callable, TYPE_CHECKING
 from pathlib import Path
 
 from .agent_skill import AgentSkill
 from .skill_md_parser import SkillMdParser
 from .tool_decorators import _metadata_from_input_schema
+
+if TYPE_CHECKING:
+    from instantneo.mcp.capabilities import MCPCapabilities
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +194,65 @@ class AgentCapabilities:
                 self.load_skills.from_folder(folder_path)
 
     # ═══════════════════════════════════════════════════════
+    # MCP
+    # ═══════════════════════════════════════════════════════
+
+    @staticmethod
+    def from_mcp(
+        url: Optional[str] = None,
+        *,
+        name: str,
+        command: Optional[List[str]] = None,
+        token: Optional[str] = None,
+        headers: Optional[Dict[str, str]] = None,
+        env: Optional[Dict[str, str]] = None,
+        cwd: Optional[str] = None,
+        tools: Optional[List[str]] = None,
+        description: Optional[str] = None,
+        timeout: float = 60,
+    ) -> "MCPCapabilities":
+        """
+        Crea una capability con las tools de un servidor MCP.
+
+        Se conecta en el momento, así que una URL, un token o un comando
+        incorrectos fallan aquí. El resultado se pasa en ``tools=`` como
+        cualquier otra capability.
+
+        Args:
+            url: Dirección de un servidor que ya está en ejecución, remoto o
+                local (Streamable HTTP).
+            command: Ejecutable y argumentos, como lista, de un servidor local
+                que InstantNeo debe iniciar (stdio). Se usa en lugar de ``url``.
+            name: Nombre de la capability. Se antepone al nombre de cada tool:
+                con ``name="github"``, ``buscar`` pasa a ser ``github_buscar``.
+                Así no se repiten nombres entre servidores.
+            token: Token Bearer. Solo con ``url``.
+            headers: Headers HTTP adicionales. Solo con ``url``.
+            env: Variables de entorno del servidor. Solo con ``command``. El
+                proceso no hereda las demás, salvo las básicas como PATH y HOME.
+            cwd: Carpeta de trabajo del servidor. Solo con ``command``.
+            tools: Nombres originales de las tools a incluir. Por defecto, todas.
+            description: Descripción de la capability.
+            timeout: Segundos máximos de espera por respuesta.
+
+        Raises:
+            MCPError: No se pudo conectar (ver ``instantneo.mcp``).
+            ValueError: Argumentos incompatibles, o una tool de ``tools`` que
+                el servidor no tiene.
+
+        Ejemplo:
+            github = AgentCapabilities.from_mcp(
+                "https://api.githubcopilot.com/mcp/", name="github", token=TOKEN)
+            archivos = AgentCapabilities.from_mcp(
+                command=["npx", "-y", "@modelcontextprotocol/server-filesystem", "."],
+                name="archivos")
+        """
+        from instantneo.mcp.capabilities import connect
+        return connect(url, name=name, command=command, token=token, headers=headers,
+                       env=env, cwd=cwd, tools=tools, description=description,
+                       timeout=timeout)
+
+    # ═══════════════════════════════════════════════════════
     # GLOBAL INSTRUCTIONS
     # ═══════════════════════════════════════════════════════
 
@@ -214,6 +276,7 @@ class AgentCapabilities:
         file_path = func.__code__.co_filename
 
         if simple_name in self.registry_by_name:
+            self._reject_mcp_duplicate(func)
             if simple_name not in self.duplicates:
                 self.duplicates[simple_name] = []
             self.duplicates[simple_name].append(func)
@@ -232,6 +295,23 @@ class AgentCapabilities:
     # Backward compat alias
     def register_skill(self, func) -> None:
         return self.register_tool(func)
+
+    def _reject_mcp_duplicate(self, func) -> None:
+        """Impide que una tool MCP comparta nombre con otra: el agente usaría
+        solo una, y la acción podría ejecutarse en el servidor equivocado."""
+        def origin(f):
+            return (getattr(f, 'tool_metadata', None) or {}).get('mcp')
+
+        for other in self.registry_by_name[func.__name__]:
+            if other is func:
+                continue
+            if origin(func) or origin(other):
+                sources = [f"'{o['server']}'" if o else "una tool propia"
+                           for o in (origin(other), origin(func))]
+                raise ValueError(
+                    f"La tool '{func.__name__}' está repetida: proviene de {sources[0]} y de "
+                    f"{sources[1]}. Para distinguirlas, usa un name diferente en "
+                    "AgentCapabilities.from_mcp.")
 
     def _load_tools_from_module(self, module,
                                 metadata_filter: Optional[Callable[[Dict[str, Any]], bool]] = None) -> None:
